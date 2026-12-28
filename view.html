@@ -1,0 +1,439 @@
+<header>
+  <nav>
+    <a href="#studio" class="logo"
+      ><span class="mark"><b></b><b></b><b></b></span>Tintroom</a
+    >
+    <div class="links">
+      <a href="#studio" [class.active]="page==='studio'">Studio</a
+      ><a href="#palette" [class.active]="page==='palette'">Colours</a
+      ><a href="#saved" [class.active]="page==='saved'">My designs</a
+      ><a *ngIf="user?.admin" href="#admin">Admin</a>
+    </div>
+    <a href="#guide" title="How to use"
+      ><i data-lucide="circle-help"></i> Help</a
+    >
+    <button *ngIf="user;else signin" (click)="logout()">
+      Sign out · {{user.name}}</button
+    ><ng-template #signin><a class="btn" href="#login">Sign in</a></ng-template>
+  </nav>
+</header>
+<main>
+  <div role="status" class="toast" *ngIf="notice">{{notice}}</div>
+  <section [hidden]="page!=='studio'">
+    <div class="row heading">
+      <h1>Paint studio</h1>
+      <a class="btn" href="#upload"><i data-lucide="upload"></i>Upload room</a
+      ><button (click)="download()">
+        <i data-lucide="download"></i>Download</button
+      ><button class="primary" (click)="save()">
+        <i data-lucide="bookmark"></i>Save design
+      </button>
+    </div>
+    <div class="workspace">
+      <div class="board">
+        <div class="row bar">
+          <input
+            class="title"
+            aria-label="Design name"
+            maxlength="50"
+            [value]="title"
+            (input)="title=$any($event.target).value"
+          />
+          <button
+            title="Undo"
+            [disabled]="!undo.length&&!points.length"
+            (click)="history(undo,redo)"
+          >
+            <i data-lucide="undo-2"></i></button
+          ><button
+            title="Redo"
+            [disabled]="!redo.length"
+            (click)="history(redo,undo)"
+          >
+            <i data-lucide="redo-2"></i>
+          </button>
+          <button [class.on]="compare" (click)="compare=!compare;draw()">
+            <i data-lucide="split-square-horizontal"></i>Compare
+          </button>
+        </div>
+        <div class="stage">
+          <div class="photo">
+            <canvas
+              id="room"
+              aria-label="Room painting area"
+              (pointerdown)="pointer($event,true)"
+              (pointermove)="pointer($event,false)"
+              (lostpointercapture)="drag=false"
+              (pointerup)="drag=false"
+            ></canvas>
+            <div *ngIf="compare" class="comparison">
+              <span>Before</span><span>After</span
+              ><input
+                type="range"
+                min="1"
+                max="99"
+                [value]="split"
+                aria-label="Comparison position"
+                (input)="split=+$any($event.target).value;draw()"
+              />
+            </div>
+          </div>
+        </div>
+        <div class="row tools" *ngIf="!compare;else compareHelp">
+          <button
+            *ngFor="let t of tools"
+            [class.on]="tool===t"
+            (click)="tool=t;points=[];draw()"
+          >
+            <i
+              [attr.data-lucide]="t==='Pen tool'?'pen-tool':t.toLowerCase()"
+            ></i
+            >{{t==='Pen tool'?'Polygon':t}}
+          </button>
+          <ng-container *ngIf="tool!=='Pen tool';else close"
+            ><input
+              aria-label="Brush size"
+              type="range"
+              min="2"
+              max="100"
+              [value]="radius"
+              (input)="radius=+$any($event.target).value"
+            /><small>{{radius}} px</small></ng-container
+          >
+          <ng-template #close
+            ><button
+              class="primary"
+              [disabled]="points.length<3"
+              (click)="fill()"
+            >
+              Fill area
+            </button></ng-template
+          >
+          <button title="Clear selection" (click)="clear()">
+            <i data-lucide="trash-2"></i>Clear
+          </button>
+        </div>
+        <ng-template #compareHelp
+          ><div class="row tools">
+            Drag the divider to compare.<button (click)="compare=false;draw()">
+              Resume painting
+            </button>
+          </div></ng-template
+        >
+      </div>
+      <aside>
+        <h2>Wall paint</h2>
+        <div class="tabs">
+          <button
+            *ngFor="let t of ['Colours','Patterns']"
+            [class.chosen]="tab===t"
+            (click)="tab=t"
+          >
+            {{t}}
+          </button>
+        </div>
+        <div class="row current">
+          <div [style.background]="colour"></div>
+          <div>
+            <strong>{{selected?.name||'Custom shade'}}</strong><br /><small
+              >{{colour.toUpperCase()}} · {{selected?.brand||'Custom'}}</small
+            >
+          </div>
+          <button
+            *ngIf="selected"
+            title="Favourite shade"
+            [class.liked]="fav(selected)"
+            (click)="star(selected)"
+          >
+            <i data-lucide="heart"></i>
+          </button>
+        </div>
+        <ng-container *ngIf="tab==='Colours';else patternsTab">
+          <div class="row">
+            <strong>Colour palette</strong
+            ><select
+              aria-label="Colour family"
+              [value]="filter"
+              (change)="filter=$any($event.target).value"
+            >
+              <option *ngFor="let g of groups">{{g}}</option>
+            </select>
+          </div>
+          <div class="swatches">
+            <button
+              *ngFor="let i of visible"
+              [title]="i.name+' '+i.hex"
+              [class.pick]="colour===i.hex"
+              [style.background]="i.hex"
+              (click)="choose(i)"
+            >
+              <span *ngIf="colour===i.hex">✓</span>
+            </button>
+          </div>
+          <p *ngIf="!visible.length">Use the heart to save a shade.</p>
+          <label class="row custom"
+            ><input
+              type="color"
+              [value]="colour"
+              (input)="colour=$any($event.target).value;render()"
+            />Custom colour</label
+          >
+        </ng-container>
+        <ng-template #patternsTab
+          ><div class="patterns">
+            <div class="row" *ngFor="let i of patterns">
+              <button
+                [class.on]="mode===i.mode&&size===i.size"
+                (click)="pattern(i)"
+              >
+                {{i.name}}</button
+              ><button
+                [class.liked]="fav(i)"
+                (click)="star(i)"
+                title="Favourite pattern"
+              >
+                <i data-lucide="heart"></i>
+              </button>
+            </div>
+          </div>
+          <label *ngIf="mode" class="row"
+            >Second colour<input
+              type="color"
+              [value]="secondary"
+              (input)="secondary=$any($event.target).value;render()" /></label
+        ></ng-template>
+        <div class="opacity">
+          <div class="row"><strong>Opacity</strong>{{opacity}}%</div>
+          <input
+            aria-label="Opacity"
+            type="range"
+            [value]="opacity"
+            (input)="opacity=+$any($event.target).value;render()"
+          />
+        </div>
+      </aside>
+    </div>
+    <p class="note">
+      Colours are approximate. Lighting, screen calibration and wall texture can
+      change the final finish.
+    </p>
+  </section>
+  <div class="panel" *ngIf="page==='login'||page==='register'">
+    <form (submit)="$event.preventDefault();auth()">
+      <h1>{{page==='login'?'Welcome back':'Create account'}}</h1>
+      <label *ngIf="page==='register'"
+        >Name<input
+          required
+          maxlength="50"
+          autocomplete="name"
+          (input)="name=$any($event.target).value" /></label
+      ><label
+        >Email<input
+          type="email"
+          required
+          autocomplete="email"
+          [value]="email"
+          (input)="email=$any($event.target).value" /></label
+      ><label
+        >Password<input
+          type="password"
+          minlength="8"
+          maxlength="128"
+          required
+          placeholder="At least 8 characters"
+          (input)="password=$any($event.target).value" /></label
+      ><button class="primary">{{page==='login'?'Sign in':'Register'}}</button
+      ><a [href]="page==='login'?'#register':'#login'"
+        >{{page==='login'?'Create an account':'Already registered? Sign in'}}</a
+      >
+    </form>
+  </div>
+  <div *ngIf="page==='upload'" class="panel">
+    <h1>Upload a room</h1>
+    <p>
+      Choose a clear photo with the wall in view. Photos stay in this browser
+      until you save a design. Administrators can review saved designs.
+    </p>
+    <label
+      ><input type="checkbox" #owned (change)="accepted=owned.checked" /> I took
+      this photo, own it and have permission to use it.</label
+    >
+    <p>JPG or PNG · Up to 10 MB</p>
+    <input
+      type="file"
+      accept="image/jpeg,image/png"
+      [disabled]="!accepted"
+      (change)="upload($any($event.target).files[0])"
+    /><button (click)="sampleRoom()">Use sample room</button>
+  </div>
+  <section *ngIf="page==='palette'">
+    <h1>Colour library</h1>
+    <p>Pick a shade to try it in the studio.</p>
+    <div class="grid">
+      <article *ngFor="let i of shades">
+        <button
+          class="block"
+          [style.background]="i.hex"
+          [title]="i.name"
+          (click)="choose(i)"
+        ></button>
+        <div class="row">
+          <strong>{{i.name}}</strong
+          ><button [class.liked]="fav(i)" (click)="star(i)" title="Favourite">
+            <i data-lucide="heart"></i>
+          </button>
+        </div>
+        {{i.brand}} · {{i.hex}}
+      </article>
+    </div>
+  </section>
+  <section *ngIf="page==='saved'">
+    <h1>My designs</h1>
+    <p *ngIf="!gallery.length">
+      No saved versions yet. <a href="#studio">Start painting →</a>
+    </p>
+    <div class="grid">
+      <article *ngFor="let p of gallery">
+        <img [src]="p.thumb" alt="Painted room" />
+        <h3>{{p.title}}</h3>
+        {{p.created|date:'medium'}} · {{p.colour}}
+        <div class="row">
+          <button (click)="open(p)">Edit a copy</button
+          ><button (click)="remove(p)">Delete</button>
+        </div>
+      </article>
+    </div>
+  </section>
+  <div class="panel" *ngIf="page==='guide'">
+    <h1>How to paint</h1>
+    <ol>
+      <li>Try the selected sample wall or upload your own room.</li>
+      <li>
+        Drag the brush over the wall. For straight edges choose Polygon, tap
+        corners in order and select Fill area. Use the eraser around furniture.
+      </li>
+      <li>
+        Pick a shade or a two-colour pattern. Adjust opacity to reveal more of
+        the original texture.
+      </li>
+      <li>
+        Compare with the original. Click the room name to rename it. Download a
+        PNG or sign in and save each trial separately before switching rooms.
+      </li>
+    </ol>
+    <a href="#studio" class="btn primary">Return to studio</a>
+    <div *ngIf="user">
+      <h3>How useful was Tintroom?</h3>
+      1 = poor · 5 = excellent
+      <div class="row">
+        <button *ngFor="let n of [1,2,3,4,5]" (click)="rate(n)">{{n}}</button>
+      </div>
+    </div>
+  </div>
+  <section *ngIf="page==='admin'&&dashboard as d">
+    <h1>Administration</h1>
+    <p>Usage updates every 15 seconds</p>
+    <div class="grid">
+      <article
+        *ngFor="let k of ['upload','save','session','rating'];index as j"
+      >
+        {{['Signed-in uploads','Versions saved','Average visit (seconds)','Mean
+        rating / 5'][j]}}
+        <h2>{{metric(k)}}</h2>
+      </article>
+    </div>
+    <h2>Studio settings</h2>
+    <div class="row">
+      <label
+        ><input
+          type="checkbox"
+          [checked]="config.open"
+          (change)="config.open=!config.open"
+        />
+        Registration open</label
+      >
+      Default opacity
+      <input
+        type="number"
+        [value]="config.opacity"
+        (input)="config.opacity=+$any($event.target).value"
+      /><button (click)="admin('config',config)">Save settings</button>
+    </div>
+    <h2>Catalogue</h2>
+    <div class="row">
+      <button
+        (click)="edit({kind:'shade',brand:'Tintroom',group:'New',hex:'#ffffff'})"
+      >
+        Add shade</button
+      ><button (click)="edit({kind:'pattern',mode:2,size:60})">
+        Add pattern</button
+      ><select #choice (change)="edit(items[+choice.value])">
+        <option disabled selected>Edit existing…</option>
+        <option *ngFor="let i of items;index as j" [value]="j">
+          {{i.kind}} · {{i.name}}
+        </option>
+      </select>
+    </div>
+    <div class="row" *ngIf="draft.kind">
+      <input
+        placeholder="Name"
+        [value]="draft.name||''"
+        (input)="draft.name=$any($event.target).value"
+      /><ng-container *ngIf="draft.kind==='shade';else pat"
+        ><input
+          type="color"
+          [value]="draft.hex"
+          (input)="draft.hex=$any($event.target).value" /><input
+          aria-label="Brand"
+          [value]="draft.brand"
+          (input)="draft.brand=$any($event.target).value" /><input
+          aria-label="Group"
+          [value]="draft.group"
+          (input)="draft.group=$any($event.target).value" /></ng-container
+      ><ng-template #pat
+        ><select
+          [value]="draft.mode"
+          (change)="draft.mode=+$any($event.target).value"
+        >
+          <option *ngFor="let m of modes;index as j" [value]="j">
+            {{m}}
+          </option></select
+        >Scale<input
+          type="number"
+          min="10"
+          max="300"
+          [value]="draft.size"
+          (input)="draft.size=+$any($event.target).value" /></ng-template
+      ><button (click)="admin('items',draft);choice.selectedIndex=0">
+        Save item</button
+      ><button
+        *ngIf="draft._id"
+        (click)="admin('items/'+draft._id,null,true);choice.selectedIndex=0"
+      >
+        Remove
+      </button>
+    </div>
+    <h2>Users</h2>
+    <article *ngFor="let u of d.users" class="row">
+      {{u.name}} · {{u.email}}
+      <button
+        *ngIf="!u.admin"
+        (click)="admin('users',{id:u._id,disabled:!u.disabled})"
+      >
+        {{u.disabled?'Enable':'Disable'}}
+      </button>
+    </article>
+    <h2>Saved rooms</h2>
+    <div class="grid">
+      <article *ngFor="let p of d.projects">
+        <img [src]="p.thumb" alt="Room" /><button (click)="open(p)">
+          {{p.title}} · {{owner(p.owner)}}
+        </button>
+      </article>
+    </div>
+    <h2>Recent activity</h2>
+    <p *ngFor="let a of d.activity">
+      {{a.at|date:'medium'}} · {{owner(a.user)}} · {{a.type}} {{a.value||''}}
+    </p>
+  </section>
+</main>

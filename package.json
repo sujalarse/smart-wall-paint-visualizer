@@ -1,0 +1,37 @@
+{
+  "name": "paint-studio",
+  "version": "1.0.0",
+  "description": "Smart Wall Paint Visualizer built with Angular, Express, MongoDB and Canvas",
+  "main": "server.js",
+  "scripts": {
+    "test": "node test.js",
+    "build": "node build.js",
+    "start": "node server.js",
+    "dev": "node build.js && node server.js",
+    "db": "mongod --dbpath .db --port 27029 --bind_ip 127.0.0.1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@angular/common": "^20.3.36",
+    "@angular/compiler": "^20.3.36",
+    "@angular/core": "^20.3.36",
+    "@angular/platform-browser": "^20.3.36",
+    "@fontsource/dm-sans": "^6.0.0",
+    "@fontsource/fraunces": "^6.0.1",
+    "cookie-parser": "^1.4.7",
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "lucide": "^1.96.0",
+    "mongodb": "^8.0.0",
+    "prettier": "^3.10.3",
+    "rxjs": "^7.8.2",
+    "sharp": "^0.35.6",
+    "zone.js": "^0.15.1"
+  }
+}
